@@ -12,10 +12,11 @@ const statusColor = {
   returned: "text-link",
 };
 
-const statusOf = (claim) =>
-  claim.item?.status?.toLowerCase() === "returned"
-    ? "returned"
-    : (claim.status || "pending").toLowerCase();
+const statusOf = (claim) => {
+  const claimStatus = (claim.status || "pending").toLowerCase();
+  const returned = claim.item?.status?.toLowerCase() === "returned";
+  return returned && claimStatus === "approved" ? "returned" : claimStatus;
+};
 
 function ManageClaims() {
   const { user } = useAuth();
@@ -123,11 +124,14 @@ function ManageClaims() {
     setSuccess("");
 
     try {
+      // .select().single() makes this fail if no row was actually updated
       const { error } = await supabase
         .from("items")
         .update({ status: "returned" })
         .eq("id", claim.item_id)
-        .eq("user_id", user.id);
+        .eq("user_id", user.id)
+        .select("id")
+        .single();
 
       if (error) throw error;
 
@@ -247,7 +251,7 @@ function ManageClaims() {
                     </p>
 
                     <div className="mt-auto pt-5">
-                      {status === "pending" && (
+                      {status === "pending" && item?.status?.toLowerCase() !== "returned" && (
                         <div className="flex gap-3">
                           <button onClick={() => updateClaimStatus(claim.id, "approved")} disabled={busy} className="btn btn-primary flex-1">
                             Approve
