@@ -61,13 +61,14 @@ function Navbar() {
   return (
     <nav className="glass sticky top-0 z-50 w-full border-b border-white/10">
       <div className="mx-auto flex h-[52px] max-w-5xl items-center justify-between gap-6 px-5 xl:max-w-6xl">
-        <Link
-          to="/"
-          onClick={closeMenu}
-          className="shrink-0 text-xl font-semibold tracking-tight text-ink"
-        >
-          FindIt
-        </Link>
+       <Link
+  to="/"
+  onClick={closeMenu}
+  className="flex shrink-0 items-center gap-2 text-xl font-semibold tracking-tight text-ink"
+>
+  <img src="/favicon.svg" alt="" className="h-7 w-7" />
+  FindIt
+</Link>
 
         <div className="hidden flex-1 items-center justify-center gap-8 xl:flex">
           {visibleLinks.map((link) => (
