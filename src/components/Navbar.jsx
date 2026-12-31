@@ -66,7 +66,7 @@ function Navbar() {
   onClick={closeMenu}
   className="flex shrink-0 items-center gap-2 text-xl font-semibold tracking-tight text-ink"
 >
-  <img src="/favicon.svg" alt="" className="h-7 w-7" />
+  <img src="/favicon.svg?v=3" alt="" className="h-7 w-7" />
   FindIt
 </Link>
 
