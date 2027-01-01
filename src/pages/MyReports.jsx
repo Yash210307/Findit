@@ -5,12 +5,20 @@ import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 
 const itemsPerPage = 6;
+const DAY = 24 * 60 * 60 * 1000;
 const gridClass = "grid gap-5 sm:grid-cols-2 lg:grid-cols-3";
 const selectClass = "field w-auto flex-1 py-2 text-sm sm:flex-none";
 const statusColor = {
   open: "text-green-400",
   claimed: "text-orange-400",
   returned: "text-link",
+};
+
+const daysLeft = (item) => (new Date(item.expires_at) - Date.now()) / DAY;
+
+const statusOf = (item) => {
+  const status = (item.status || "open").toLowerCase();
+  return status === "open" && daysLeft(item) <= 0 ? "archived" : status;
 };
 
 function MyReports() {
@@ -52,6 +60,23 @@ function MyReports() {
     setCurrentPage(1);
   }, [search, typeFilter, statusFilter, sortBy]);
 
+  const handleRenew = async (id) => {
+    const { data, error } = await supabase
+      .from("items")
+      .update({ expires_at: new Date(Date.now() + 90 * DAY).toISOString() })
+      .eq("id", id)
+      .eq("user_id", user.id)
+      .select()
+      .single();
+
+    if (error) {
+      alert("Unable to renew: " + error.message);
+      return;
+    }
+
+    setItems((prev) => prev.map((item) => (item.id === id ? data : item)));
+  };
+
   const handleDelete = async (id) => {
     if (!window.confirm("Are you sure you want to delete this report?")) return;
 
@@ -69,27 +94,19 @@ function MyReports() {
     setItems((prev) => prev.filter((item) => item.id !== id));
   };
 
-  const filteredItems = items.filter((item) => {
-    const matchesSearch = (item.title || "").toLowerCase().includes(search.toLowerCase());
-    const matchesType = typeFilter === "All" || item.type === typeFilter;
-    const matchesStatus =
-      statusFilter === "All" || (item.status || "open").toLowerCase() === statusFilter;
-
-    return matchesSearch && matchesType && matchesStatus;
-  });
-
-  const sortedItems = [...filteredItems].sort((a, b) => {
-    switch (sortBy) {
-      case "oldest":
-        return new Date(a.created_at) - new Date(b.created_at);
-      case "title-asc":
-        return (a.title || "").localeCompare(b.title || "");
-      case "title-desc":
-        return (b.title || "").localeCompare(a.title || "");
-      default:
-        return new Date(b.created_at) - new Date(a.created_at);
-    }
-  });
+  const sortedItems = items
+    .filter(
+      (item) =>
+        (item.title || "").toLowerCase().includes(search.toLowerCase()) &&
+        (typeFilter === "All" || item.type === typeFilter) &&
+        (statusFilter === "All" || statusOf(item) === statusFilter)
+    )
+    .sort((a, b) => {
+      if (sortBy === "oldest") return new Date(a.created_at) - new Date(b.created_at);
+      if (sortBy === "title-asc") return (a.title || "").localeCompare(b.title || "");
+      if (sortBy === "title-desc") return (b.title || "").localeCompare(a.title || "");
+      return new Date(b.created_at) - new Date(a.created_at);
+    });
 
   const totalPages = Math.ceil(sortedItems.length / itemsPerPage);
   const page = Math.min(currentPage, totalPages || 1);
@@ -106,7 +123,7 @@ function MyReports() {
         item.description,
         item.location,
         item.event_date,
-        item.status || "open",
+        statusOf(item),
       ]),
     ];
     const csv = rows.map((row) => row.map(escapeCSV).join(",")).join("\n");
@@ -134,14 +151,12 @@ function MyReports() {
       <div className="mx-auto max-w-6xl">
         <header className="text-center">
           <h1 className="text-5xl">My reports</h1>
-          <p className="mt-4 text-lg text-muted">Manage your lost and found reports.</p>
+          <p className="mt-4 text-lg text-muted">
+            Open listings are archived after 90 days unless renewed.
+          </p>
           <div className="mt-6 flex justify-center gap-3">
             <Link to="/report" className="btn btn-primary">New report</Link>
-            <button
-              onClick={handleExport}
-              disabled={loading || sortedItems.length === 0}
-              className="btn btn-secondary"
-            >
+            <button onClick={handleExport} disabled={loading || sortedItems.length === 0} className="btn btn-secondary">
               Export CSV
             </button>
           </div>
@@ -171,6 +186,7 @@ function MyReports() {
             <option value="claimed">Claimed</option>
             <option value="resolved">Resolved</option>
             <option value="returned">Returned</option>
+            <option value="archived">Archived</option>
           </select>
           <select aria-label="Sort by" value={sortBy} onChange={(e) => setSortBy(e.target.value)} className={selectClass}>
             <option value="newest">Newest first</option>
@@ -196,34 +212,47 @@ function MyReports() {
           </div>
         ) : (
           <div className={gridClass}>
-            {currentItems.map((item) => (
-              <article key={item.id} className="card flex flex-col">
-                {item.image_url ? (
-                  <img src={item.image_url} alt={item.title} className="aspect-[4/3] w-full object-cover" />
-                ) : (
-                  <div className="flex aspect-[4/3] items-center justify-center bg-white/5">
-                    <Package size={40} strokeWidth={1.5} className="text-muted" />
+            {currentItems.map((item) => {
+              const status = statusOf(item);
+              const expiring = status === "open" && daysLeft(item) <= 7;
+
+              return (
+                <article key={item.id} className="card flex flex-col">
+                  {item.image_url ? (
+                    <img src={item.image_url} alt={item.title} className="aspect-[4/3] w-full object-cover" />
+                  ) : (
+                    <div className="flex aspect-[4/3] items-center justify-center bg-white/5">
+                      <Package size={40} strokeWidth={1.5} className="text-muted" />
+                    </div>
+                  )}
+                  <div className="flex flex-1 flex-col p-5">
+                    <p className="text-xs font-semibold">
+                      <span className={`capitalize ${statusColor[status] || "text-muted"}`}>{status}</span>
+                      <span className="ml-2 font-normal text-muted">{item.type} · {item.category}</span>
+                    </p>
+                    <h3 className="mt-1.5 truncate text-xl">{item.title}</h3>
+                    <p className="mt-2 line-clamp-2 text-sm text-muted">{item.description}</p>
+                    {expiring && (
+                      <p className="mt-2 text-xs text-orange-400">
+                        Archives in {Math.ceil(daysLeft(item))} day(s)
+                      </p>
+                    )}
+                    <div className="mt-auto flex gap-5 pt-5 text-sm">
+                      <Link to={`/item/${item.id}`} className="text-link hover:underline">View</Link>
+                      <Link to={`/edit/${item.id}`} className="text-link hover:underline">Edit</Link>
+                      {(status === "archived" || expiring) && (
+                        <button onClick={() => handleRenew(item.id)} className="text-link hover:underline">
+                          Renew
+                        </button>
+                      )}
+                      <button onClick={() => handleDelete(item.id)} className="ml-auto text-red-400 hover:underline">
+                        Delete
+                      </button>
+                    </div>
                   </div>
-                )}
-                <div className="flex flex-1 flex-col p-5">
-                  <p className="text-xs font-semibold">
-                    <span className={`capitalize ${statusColor[item.status] || "text-muted"}`}>
-                      {item.status || "open"}
-                    </span>
-                    <span className="ml-2 font-normal text-muted">{item.type} · {item.category}</span>
-                  </p>
-                  <h3 className="mt-1.5 truncate text-xl">{item.title}</h3>
-                  <p className="mt-2 line-clamp-2 text-sm text-muted">{item.description}</p>
-                  <div className="mt-auto flex gap-5 pt-5 text-sm">
-                    <Link to={`/item/${item.id}`} className="text-link hover:underline">View</Link>
-                    <Link to={`/edit/${item.id}`} className="text-link hover:underline">Edit</Link>
-                    <button onClick={() => handleDelete(item.id)} className="ml-auto text-red-400 hover:underline">
-                      Delete
-                    </button>
-                  </div>
-                </div>
-              </article>
-            ))}
+                </article>
+              );
+            })}
           </div>
         )}
 

@@ -24,10 +24,11 @@ function Explore() {
     setLoading(true);
     setError("");
 
-    const { data, error } = await supabase
+        const { data, error } = await supabase
       .from("items")
       .select("*")
       .in("status", ["open", "claimed", "resolved"])
+      .or(`status.neq.open,expires_at.gt.${new Date().toISOString()}`)
       .order("created_at", { ascending: false });
 
     if (error) {
