@@ -8,7 +8,6 @@ import { useAuth } from "../context/AuthContext";
 const statusColor = {
   open: "text-green-400",
   claimed: "text-orange-400",
-  rejected: "text-red-400",
 };
 
 const formatDate = (date) =>
@@ -27,16 +26,18 @@ function ItemDetails() {
   const [item, setItem] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [claimMessage, setClaimMessage] = useState("");
-  const [claimLoading, setClaimLoading] = useState(false);
-  const [claimError, setClaimError] = useState("");
-  const [claimSuccess, setClaimSuccess] = useState("");
+  const [message, setMessage] = useState("");
+  const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState("");
+  const [sent, setSent] = useState(false);
   const [hasClaim, setHasClaim] = useState(false);
 
   useEffect(() => {
     const fetchItem = async () => {
       setLoading(true);
       setError("");
+      setSent(false);
+      setHasClaim(false);
 
       const { data, error } = await supabase
         .from("items")
@@ -59,10 +60,7 @@ function ItemDetails() {
 
   useEffect(() => {
     const checkClaim = async () => {
-      if (!user || !item || item.user_id === user.id) {
-        setHasClaim(false);
-        return;
-      }
+      if (!user || !item || item.user_id === user.id) return;
 
       const { data, error } = await supabase
         .from("claims")
@@ -77,55 +75,33 @@ function ItemDetails() {
     checkClaim();
   }, [user, item]);
 
-  const handleClaim = async (e) => {
+  const handleSend = async (e) => {
     e.preventDefault();
+    setSendError("");
 
-    setClaimError("");
-    setClaimSuccess("");
-
-    if (!user) {
-      setClaimError("Please login first.");
+    if (!message.trim()) {
+      setSendError("Please enter a message.");
       return;
     }
 
-    if (!item || item.user_id === user.id) {
-      setClaimError("You cannot claim your own item.");
-      return;
-    }
-
-    if (item.type !== "Found" || item.status !== "open") {
-      setClaimError("This item is unavailable for claiming.");
-      return;
-    }
-
-    if (!claimMessage.trim() || hasClaim) {
-      setClaimError(
-        hasClaim
-          ? "You have already submitted a claim."
-          : "Please enter a claim message."
-      );
-      return;
-    }
-
-    setClaimLoading(true);
+    setSending(true);
 
     try {
       const { error } = await supabase.from("claims").insert({
         item_id: item.id,
         claimant_id: user.id,
-        message: claimMessage.trim(),
+        message: message.trim(),
         status: "pending",
       });
 
       if (error) throw error;
 
-      setHasClaim(true);
-      setClaimMessage("");
-      setClaimSuccess("Your claim has been submitted successfully.");
+      setSent(true);
+      setMessage("");
     } catch (err) {
-      setClaimError(err.message || "Unable to submit claim.");
+      setSendError(err.message || "Unable to send your message.");
     } finally {
-      setClaimLoading(false);
+      setSending(false);
     }
   };
 
@@ -151,14 +127,30 @@ function ItemDetails() {
   }
 
   const isOwner = user?.id === item.user_id;
-  const isFound = item.type === "Found";
+  const isLost = item.type === "Lost";
   const isOpen = item.status === "open";
   const image = item.image_url || item.image;
   const status = (item.status || "open").toLowerCase();
 
+  const text = isLost
+    ? {
+        title: "Did you find this?",
+        help: "Say where and when you found it. The owner will review your message.",
+        placeholder: "Where and when you found it",
+        button: "I found this",
+        signIn: "Sign in to say you found this",
+      }
+    : {
+        title: "Is this yours?",
+        help: "Describe details only the owner would know. Your claim will be reviewed.",
+        placeholder: "Identifying details",
+        button: "Submit claim",
+        signIn: "Sign in to claim this item",
+      };
+
   const details = [
     ["Location", item.location || "Not specified"],
-    [`Date ${(item.type || "reported").toLowerCase()}`, formatDate(item.event_date || item.date)],
+    [isLost ? "Date lost" : "Date found", formatDate(item.event_date || item.date)],
     [
       "Reported on",
       item.created_at
@@ -167,6 +159,57 @@ function ItemDetails() {
     ],
     ["Reporter", isOwner ? "You" : "FindIt community member"],
   ];
+
+  let action;
+
+  if (isOwner) {
+    action = <p className="text-sm text-muted">This is your reported item.</p>;
+  } else if (sent || hasClaim) {
+    action = (
+      <div className="card p-5 text-sm">
+        <p role="status" className="text-green-400">
+          {sent ? "Your message has been sent." : "You have already sent a message."}
+        </p>
+        <Link to="/my-claims" className="mt-2 inline-block text-link hover:underline">
+          View my claims
+        </Link>
+      </div>
+    );
+  } else if (!isOpen) {
+    action = <p className="text-sm text-muted">This item is no longer open.</p>;
+  } else if (!user) {
+    action = (
+      <Link
+        to="/login"
+        state={{ from: { pathname: `/item/${item.id}` } }}
+        className="btn btn-primary w-full py-3"
+      >
+        {text.signIn}
+      </Link>
+    );
+  } else {
+    action = (
+      <form onSubmit={handleSend} className="space-y-3">
+        <h2 className="text-2xl">{text.title}</h2>
+        <p className="text-sm text-muted">{text.help}</p>
+        <textarea
+          value={message}
+          onChange={(e) => setMessage(e.target.value)}
+          placeholder={text.placeholder}
+          aria-label={text.placeholder}
+          rows={4}
+          maxLength={1000}
+          required
+          className="field resize-none"
+        />
+        <p className="text-right text-xs text-muted">{message.length}/1000</p>
+        {sendError && <p role="alert" className="text-sm text-red-400">{sendError}</p>}
+        <button type="submit" disabled={sending} className="btn btn-primary w-full py-3">
+          {sending ? "Sending..." : text.button}
+        </button>
+      </form>
+    );
+  }
 
   return (
     <main className="min-h-screen px-5 py-8 md:py-12">
@@ -212,55 +255,7 @@ function ItemDetails() {
               ))}
             </dl>
 
-            <div className="mt-8">
-              {isOwner ? (
-                <p className="text-sm text-muted">This is your reported item.</p>
-              ) : claimSuccess || hasClaim ? (
-                <div className="card p-5 text-sm">
-                  <p role="status" className="text-green-400">
-                    {claimSuccess || "You have already submitted a claim."}
-                  </p>
-                  <Link to="/my-claims" className="mt-2 inline-block text-link hover:underline">
-                    View my claims
-                  </Link>
-                </div>
-              ) : isFound && isOpen && user ? (
-                <form onSubmit={handleClaim} className="space-y-3">
-                  <h2 className="text-2xl">Is this yours?</h2>
-                  <p className="text-sm text-muted">
-                    Describe details only the owner would know. Your claim will
-                    be reviewed.
-                  </p>
-                  <textarea
-                    value={claimMessage}
-                    onChange={(e) => setClaimMessage(e.target.value)}
-                    placeholder="Identifying details"
-                    aria-label="Claim message"
-                    rows={4}
-                    maxLength={1000}
-                    required
-                    className="field resize-none"
-                  />
-                  <p className="text-right text-xs text-muted">{claimMessage.length}/1000</p>
-                  {claimError && <p role="alert" className="text-sm text-red-400">{claimError}</p>}
-                  <button type="submit" disabled={claimLoading} className="btn btn-primary w-full py-3">
-                    {claimLoading ? "Submitting..." : "Submit claim"}
-                  </button>
-                </form>
-              ) : isFound && isOpen ? (
-                <Link
-                  to="/login"
-                  state={{ from: { pathname: `/item/${item.id}` } }}
-                  className="btn btn-primary w-full py-3"
-                >
-                  Sign in to claim this item
-                </Link>
-              ) : isFound ? (
-                <p className="text-sm text-muted">
-                  This item is currently unavailable for new claims.
-                </p>
-              ) : null}
-            </div>
+            <div className="mt-8">{action}</div>
           </div>
         </div>
       </div>

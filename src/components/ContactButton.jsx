@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../lib/supabase";
+import { useAuth } from "../context/AuthContext";
 
-function ContactButton({ claim, subject, label }) {
+function ContactButton({ claim, subject }) {
+  const { user } = useAuth();
   const [email, setEmail] = useState("");
 
   useEffect(() => {
@@ -17,6 +19,10 @@ function ContactButton({ claim, subject, label }) {
   }, [claim.id, claim.status]);
 
   if (!email) return null;
+
+  const isLost = (claim.items || claim.item)?.type === "Lost";
+  const sentByMe = claim.claimant_id === user?.id;
+  const label = sentByMe !== isLost ? "Email the finder" : "Email the owner";
 
   return (
     <div className="mb-3">
