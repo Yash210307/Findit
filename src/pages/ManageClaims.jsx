@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Package, Search, ChevronLeft, ChevronRight } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
+import ContactButton from "../components/ContactButton";
 
 const claimsPerPage = 6;
 const statusColor = {
@@ -88,8 +89,11 @@ function ManageClaims() {
   }, [search, statusFilter, sortBy]);
 
   const updateClaimStatus = async (claimId, newStatus) => {
-    const action = newStatus === "approved" ? "approve" : "reject";
-    if (!window.confirm(`Are you sure you want to ${action} this claim?`)) return;
+    const question =
+      newStatus === "approved"
+        ? "Approve this claim? You and the claimant will see each other's email."
+        : "Are you sure you want to reject this claim?";
+    if (!window.confirm(question)) return;
 
     setUpdatingId(claimId);
     setError("");
@@ -124,7 +128,6 @@ function ManageClaims() {
     setSuccess("");
 
     try {
-      // .select().single() makes this fail if no row was actually updated
       const { error } = await supabase
         .from("items")
         .update({ status: "returned" })
@@ -251,6 +254,7 @@ function ManageClaims() {
                     </p>
 
                     <div className="mt-auto pt-5">
+                      <ContactButton claim={claim} subject={item?.title} label="Email the owner" />
                       {status === "pending" && item?.status?.toLowerCase() !== "returned" && (
                         <div className="flex gap-3">
                           <button onClick={() => updateClaimStatus(claim.id, "approved")} disabled={busy} className="btn btn-primary flex-1">

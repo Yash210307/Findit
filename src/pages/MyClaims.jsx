@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Package, Search, ChevronLeft, ChevronRight } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
+import ContactButton from "../components/ContactButton";
 
 const claimsPerPage = 6;
 const gridClass = "grid gap-5 sm:grid-cols-2 lg:grid-cols-3";
@@ -179,9 +180,12 @@ function MyClaims() {
                     <p className="mt-3 text-xs text-muted">
                       Submitted {claim.created_at ? new Date(claim.created_at).toLocaleDateString() : "date unavailable"}
                     </p>
-                    <Link to={`/item/${claim.item_id}`} className="mt-auto pt-5 text-sm text-link hover:underline">
-                      View item
-                    </Link>
+                    <div className="mt-auto pt-5">
+                      <ContactButton claim={claim} subject={item?.title} label="Email the finder" />
+                      <Link to={`/item/${claim.item_id}`} className="text-sm text-link hover:underline">
+                        View item
+                      </Link>
+                    </div>
                   </div>
                 </article>
               );
